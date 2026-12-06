@@ -3626,6 +3626,8 @@ MonoBehaviour:
   slicedMass: 0.5
   enableSliceSounds: 1
   epsilon: 0.00001
+  piecePrefabOverride: {fileID: 6128387672588497675, guid: 919e09eb28432554489bd5ecd6f90de6, type: 3}
+  dissolveShader: {fileID: -6465566751694194690, guid: 4660141a2721c0041bc67bcaa6e9bd90, type: 3}
   piecePoolStock: 24
 --- !u!4 &1176417442
 Transform:

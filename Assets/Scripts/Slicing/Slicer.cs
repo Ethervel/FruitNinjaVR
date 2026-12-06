@@ -31,6 +31,17 @@ public class Slicer : MonoBehaviour
     GameObject pieceTemplate;
     GameObjectPool piecePool;
     readonly Dictionary<Color, Material> capMaterialCache = new Dictionary<Color, Material>();
+
+    // -------------------- dissolution des morceaux (Part 3, Task 3) --------------------
+    // Un matériau de dissolution PARTAGÉ par fruit (cache par texture de surface) : la
+    // valeur _Dissolve est propre à chaque morceau (instance ou PropertyBlock, réglage
+    // du composant DissolvablePiece). Le prefab template est un asset du projet, chargé
+    // une fois : ses composants (dont DissolvablePiece) sont donc préremplis au pool.
+    [Tooltip("Prefab template des morceaux (asset avec DissolvablePiece). Vide = template créé par code.")]
+    public GameObject piecePrefabOverride;
+    [Tooltip("Shader de dissolution des morceaux (DissolveShader).")]
+    public Shader dissolveShader;
+    readonly Dictionary<Texture, Material> dissolveMaterialCache = new Dictionary<Texture, Material>();
     [Tooltip("Stock initial de morceaux. Justification : ~2,9 coupes/s × 2 morceaux × ~2,5 s de chute ≈ 15 morceaux vivants (mesures avant : pic 16) ; 24 couvre les rafales.")]
     public int piecePoolStock = 24;
 
@@ -39,14 +50,55 @@ public class Slicer : MonoBehaviour
         if (piecePool != null) return;
         if (pieceTemplate == null)
         {
-            pieceTemplate = new GameObject("SlicedPieceTemplate");
-            pieceTemplate.AddComponent<MeshFilter>();
-            pieceTemplate.AddComponent<MeshRenderer>();
-            pieceTemplate.AddComponent<SlicedPiece>();
-            pieceTemplate.SetActive(false);
+            if (piecePrefabOverride != null)
+            {
+                // Prefab asset : Awake crée l'instance de matériau / le PropertyBlock
+                // pendant le préremplissage du pool.
+                pieceTemplate = piecePrefabOverride;
+            }
+            else
+            {
+                pieceTemplate = new GameObject("SlicedPieceTemplate");
+                pieceTemplate.AddComponent<MeshFilter>();
+                pieceTemplate.AddComponent<MeshRenderer>();
+                pieceTemplate.AddComponent<SlicedPiece>();
+                pieceTemplate.AddComponent<DissolvablePiece>();
+                pieceTemplate.SetActive(false);
+            }
         }
         piecePool = gameObject.AddComponent<GameObjectPool>();
         piecePool.Init(pieceTemplate, piecePoolStock);
+
+        // TODO 3 : abonnement UNE SEULE FOIS par instance, au préremplissage.
+        // La fin de dissolution remet le morceau dans le pool (au lieu de Destroy).
+        foreach (var dp in piecePool.GetComponentsInChildren<DissolvablePiece>(true))
+            dp.Finished += ReleasePiece;
+    }
+
+    // Fin de dissolution : retour au pool. La réinitialisation (_Dissolve = 0) a lieu
+    // à la prochaine sortie (ResetForReuse), comme le reste de l'état des morceaux.
+    void ReleasePiece(DissolvablePiece piece)
+    {
+        if (piece == null) return;
+        var po = piece.GetComponent<PooledObject>();
+        if (po != null) po.ReturnToPool();
+        else Destroy(piece.gameObject);
+    }
+
+    // Matériau de dissolution partagé par texture de fruit (la valeur _Dissolve reste
+    // propre à chaque morceau). Cache détruit à la fin, comme les matériaux de cap.
+    Material DissolveMaterialFor(Material surfaceMat)
+    {
+        if (dissolveShader == null) dissolveShader = Shader.Find("Shader Graphs/DissolveShader");
+        if (dissolveShader == null || surfaceMat == null) return surfaceMat;
+        Texture tex = surfaceMat.HasProperty("_BaseMap") ? surfaceMat.GetTexture("_BaseMap") : null;
+        if (dissolveMaterialCache.TryGetValue(tex, out var cached) && cached != null) return cached;
+        var m = new Material(dissolveShader);
+        m.name = "M_FruitPiece_Dissolve_" + (tex != null ? tex.name : surfaceMat.name);
+        if (tex != null) m.SetTexture("_BaseMap", tex);
+        if (surfaceMat.HasProperty("_BaseColor")) m.SetColor("_BaseColor", surfaceMat.GetColor("_BaseColor"));
+        dissolveMaterialCache[tex] = m;
+        return m;
     }
 
     void OnDestroy()
@@ -56,6 +108,8 @@ public class Slicer : MonoBehaviour
         if (pieceTemplate != null) Destroy(pieceTemplate);
         foreach (var m in capMaterialCache.Values) if (m != null) Destroy(m);
         capMaterialCache.Clear();
+        foreach (var m in dissolveMaterialCache.Values) if (m != null) Destroy(m);
+        dissolveMaterialCache.Clear();
     }
 
     // -------------------- structs internes --------------------
@@ -639,6 +693,8 @@ public class Slicer : MonoBehaviour
             mf = go.AddComponent<MeshFilter>();
             mr = go.AddComponent<MeshRenderer>();
             go.AddComponent<SlicedPiece>();
+            var fallbackDissolve = go.AddComponent<DissolvablePiece>();
+            fallbackDissolve.Finished += ReleasePiece;
         }
 
         Mesh mesh = mf.sharedMesh;
@@ -694,7 +750,16 @@ public class Slicer : MonoBehaviour
         mesh.RecalculateBounds();
 
         mf.sharedMesh = mesh;
-        mr.sharedMaterials = new Material[] { surfaceMat, capMat };
+        // Part 3 : submesh 0 = surface du fruit en dissolution, submesh 1 = cap inchangé.
+        mr.sharedMaterials = new Material[] { DissolveMaterialFor(surfaceMat), capMat };
+
+        // Remise à zéro à la sortie du pool, puis dissolution (0,4 s) sur ce morceau.
+        var dissolve = go.GetComponent<DissolvablePiece>();
+        if (dissolve != null)
+        {
+            dissolve.ResetForReuse();
+            dissolve.StartDissolve();
+        }
         return go;
     }
 
