@@ -12,7 +12,7 @@ GameObject:
   - component: {fileID: 5342408814288257079}
   - component: {fileID: 5948028268216344067}
   - component: {fileID: 4840815158568707863}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: Bomb
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -168,10 +168,14 @@ PrefabInstance:
     - target: {fileID: -7511558181221131132, guid: d7bd4087e04051a41a8f5da91e3b626e, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: 8e4788bde30e5494c9cd60db597e22e4, type: 2}
+      objectReference: {fileID: 2100000, guid: 81935b2185598bb42937e4cf836fe846, type: 2}
     - target: {fileID: 919132149155446097, guid: d7bd4087e04051a41a8f5da91e3b626e, type: 3}
       propertyPath: m_Name
       value: BombModel
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: d7bd4087e04051a41a8f5da91e3b626e, type: 3}
+      propertyPath: m_Layer
+      value: 8
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: d7bd4087e04051a41a8f5da91e3b626e, type: 3}
       propertyPath: m_TagString
